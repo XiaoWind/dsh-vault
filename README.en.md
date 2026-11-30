@@ -49,10 +49,10 @@ this repository); it is not a placeholder you have to invent. To pin a different
 commit, open it on the repository's Commits page and copy the full sha — or run
 `git rev-parse HEAD` in a local clone.
 
-**Pin the full 40-character commit.** DSH's plugin manager only reports
-`update: 'git'` (and allows a hot update) for a git source pinned to a full
-commit; that pin is also what the runtime auto-update below needs. A plain
-`github:XiaoWind/dsh-vault` spec still installs, but auto-update stays off.
+**Pinning the full 40-character commit is recommended.** It makes the install
+reproducible and lets you move to an exact commit later. A plain
+`github:XiaoWind/dsh-vault` spec still installs and still checks for newer
+versions (see "Update notice" below); you always perform the update yourself.
 
 The desktop app runs `pnpm add` in its profile directory, checks this package's
 `engines.dsh` (`>=0.2.2-rc.5 <0.3.0`) against the running DSH version, and adds
@@ -67,10 +67,10 @@ back. **Restart the desktop app when prompted** for the plugin to take effect.
 ### CLI / Web
 
 ```sh
-# from GitHub, pinned to a full commit (required for auto-update)
+# from GitHub, pinned to a full commit (reproducible install)
 dsh plugin --profile web add "github:XiaoWind/dsh-vault#07cca04ee99215d45f0c4a3d8ea70c88611a77a9"
 
-# or install from the default branch (auto-update stays off)
+# or install from the default branch (still checks for new versions)
 dsh plugin --profile web add github:XiaoWind/dsh-vault
 ```
 
@@ -83,47 +83,45 @@ Web app after installing.
 > so it activates only in profiles that compose those host services — the
 > shipped `web` profile does.
 
-## Auto-update
+## Update notice
 
-The plugin updates itself at runtime, no external script required:
+About 90 seconds after start — then every 6 hours — the plugin checks the latest
+commit on GitHub for `XiaoWind/dsh-vault`:
 
-1. About 90 seconds after start — then every 6 hours — it checks the latest
-   commit on GitHub for `XiaoWind/dsh-vault`;
-2. it reads that commit's `package.json` and only updates when `version` is
+1. it reads that commit's `package.json` and reports only when `version` is
    newer than the running one;
-3. it hot-updates the installed plugin to that commit through the DSH plugin
-   manager (a git spec pinned to the 40-char sha). Profiles with HMR enabled —
-   including the desktop app — remove and reload the plugin in place, no restart
-   needed;
-4. success or failure is reported as a session notice; a failure leaves the
-   running version untouched and the next check retries.
+2. it posts a session notice with the new version, the installed version, and
+   how to update; each version is announced once;
+3. if the new manifest declares an `engines.dsh` range that this DSH runtime does
+   not satisfy, the notice says so explicitly ("update DeepSeek Harness before
+   upgrading the plugin").
+
+**Nothing is installed automatically.** Updating stays your decision — a new
+plugin release may need a newer DSH runtime, and installing it on a client that
+was not upgraded would break the plugin outright.
+
+The reminder only inspects plugin code — it **never touches vault files**;
+records under `dsh-session-vault/` stay exactly as they are.
 
 A failed lookup (network error, HTTP error, or an unreadable `package.json`) is
-retried after 15 minutes; a failed install waits for the next check and is
-reported with a notice.
-
-**Prerequisite**: the plugin must be installed with a full-commit spec (see
-Install). A non-pinned install never auto-updates; `/vault update` tells you how
-to reinstall.
-
-An update only replaces plugin code — it **never touches vault files**; records
-under `dsh-session-vault/` stay exactly as they are.
+retried after 15 minutes. Checks try `api.github.com` (contents API) first, then
+fall back to `raw.githubusercontent.com` and `cdn.jsdelivr.net`; set
+`GITHUB_TOKEN` if you hit unauthenticated rate limits.
 
 Tune it in the profile's `cordis.patch.yml`:
 
 ```yaml
 - id: vault
   config:
-    autoUpdate: true                 # false disables the checks
+    updateCheck: true                # false disables the checks
     updateCheckIntervalMs: 21600000  # between checks (default 6 hours)
     updateInitialDelayMs: 90000      # first check (default 90 seconds)
 ```
 
-Set `DSH_PLUGIN_AUTO_UPDATE=0` to disable auto-update for all plugins. Checks
-try `api.github.com` (contents API) first, then fall back to `raw.githubusercontent.com` and `cdn.jsdelivr.net`; set `GITHUB_TOKEN` if you
-hit unauthenticated rate limits. Trigger a check manually with `/vault update`.
+Set `DSH_PLUGIN_AUTO_UPDATE=0` to disable the checks for all plugins. Trigger a
+check manually with `/vault update` (it only reports; it never installs).
 
-### Manual update (when auto-update is off)
+## Update the plugin (manual)
 
 **Desktop**: remove the plugin in the plugin manager and add it again with a
 pinned spec; restart the app afterwards.
@@ -149,7 +147,7 @@ provides visibility and manual control:
 | `/vault status` | Show vaulted workspaces and per-workspace session counts. |
 | `/vault restore` | Import vaulted sessions/titles for known workspaces now. |
 | `/vault export` | (Re)write vault files from current persistence now. |
-| `/vault update` | Check for a plugin update now. |
+| `/vault update` | Check for a new version now (reports only, never installs). |
 | `/vault help` | Show help. |
 
 ### How it behaves
@@ -264,8 +262,8 @@ provides visibility and manual control:
 
 The vault itself needs no configuration: the plugin inserts with an empty
 `config`, and the vault directory name (`dsh-session-vault`) and the JSONL
-format are fixed so vaults stay interchangeable across machines. Only auto-update
-has three optional keys (see Auto-update): `autoUpdate`,
+format are fixed so vaults stay interchangeable across machines. Only the update
+reminder has three optional keys (see Update notice): `updateCheck`,
 `updateCheckIntervalMs`, `updateInitialDelayMs`.
 
 Each vault's `workspace.json` also carries a `kind: "dsh-vault"` marker, so the
@@ -278,11 +276,11 @@ name alone.
 # syntax check
 node --check lib/index.js
 node --check lib/vault.js
-node --check lib/self-update.js
+node --check lib/update-check.js
 ```
 
 The plugin is ESM with no third-party dependencies (`lib/index.js` +
-`lib/vault.js` + `lib/self-update.js`) and no build step; DSH host packages are
+`lib/vault.js` + `lib/update-check.js`) and no build step; DSH host packages are
 peer dependencies. It exports `apply`, `inject`, and `name`, and the bundle
 layer `cordis.patch.yml` inserts it into the profile composition. The JSONL
 format is self-contained and independent of the harness, so `lib/vault.js` can
