@@ -17,7 +17,8 @@ my-project/
       <session-id>.jsonl    # one append-only conversation log per session
 ```
 
-- Every session whose `cwd` is the workspace is mirrored into
+- Every session whose `cwd` is the workspace's main directory (from DSH 0.4 on,
+  the main directory of the workspace's default environment) is mirrored into
   `dsh-session-vault/sessions/` as it happens.
 - The workspace title is cached in `dsh-session-vault/workspace.json`.
 
@@ -62,7 +63,7 @@ update notice: both forms still check for newer versions (see "Update notice"
 below), and you always perform the update yourself.
 
 The desktop app runs `pnpm add` in its profile directory, checks this package's
-`engines.dsh` (`>=0.2.2-rc.5 <0.3.0`) against the running DSH version, and adds
+`engines.dsh` (`>=0.4.0-rc.2 <0.5.0`) against the running DSH version, and adds
 the package to `dsh.profile.bundles` once it passes. An incompatible plugin is
 refused and `package.json`, `pnpm-lock.yaml`, and `node_modules` are rolled
 back. **Restart the desktop app when prompted** for the plugin to take effect.
@@ -276,6 +277,23 @@ reminder has three optional keys (see Update notice): `updateCheck`,
 Each vault's `workspace.json` also carries a `kind: "dsh-vault"` marker, so the
 plugin recognizes a vault by its content rather than relying on the directory
 name alone.
+
+## Compatibility
+
+- Requires DSH `>=0.4.0-rc.2 <0.5.0` (`engines.dsh`); an older 0.3.x runtime
+  refuses it as incompatible.
+- From 0.4 a workspace no longer owns a directory: its record carries only
+  `title`, `defaultEnvironmentId`, and `sessionIds`, and the directories live in
+  the domain's `environments` table. The plugin therefore reads the main directory
+  through `workspaceRegistry.environments.mainDirectory(defaultEnvironmentId)`.
+  An id that is gone (for example a workspace deleted mid-pass) skips that one
+  workspace with a warning instead of failing the whole restore/export.
+- Several workspaces may now start in one directory (different
+  `defaultEnvironmentId`). A vault is keyed by directory, so restore and export
+  handle each directory once.
+- `attachSession` no longer compares a session's `cwd`: any existing session can
+  be attached, and only a session that another workspace already accounts is
+  refused with `WorkspaceSessionOwnedError`.
 
 ## Development
 

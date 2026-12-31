@@ -16,8 +16,8 @@ my-project/
       <session-id>.jsonl    # 每个会话一个追加式对话日志
 ```
 
-- 每个 `cwd` 指向该工作区的会话都会在发生时被实时镜像到
-  `dsh-session-vault/sessions/`。
+- 每个 `cwd` 指向该工作区主目录（DSH 0.4 起是工作区默认环境的主目录）的
+  会话都会在发生时被实时镜像到 `dsh-session-vault/sessions/`。
 - 工作区标题被缓存在 `dsh-session-vault/workspace.json` 里。
 
 ## 为什么这样就能在新电脑上恢复
@@ -54,7 +54,7 @@ github:XiaoWind/dsh-vault#ed9763958b42b257a061cc862beda643c9f133a1
 两种装法都会检查新版本（见下文「更新提醒」），更新始终由你执行。
 
 桌面版会在 profile 目录里执行 `pnpm add`，并用本包 `engines.dsh`
-（`>=0.2.2-rc.5 <0.3.0`）校验当前 DSH 版本；不兼容时拒绝安装并回滚
+（`>=0.4.0-rc.2 <0.5.0`）校验当前 DSH 版本；不兼容时拒绝安装并回滚
 `package.json`、`pnpm-lock.yaml` 和 `node_modules`。校验通过后把本包加入
 `dsh.profile.bundles`。**安装后按提示重启桌面应用**才会生效。
 
@@ -222,6 +222,20 @@ dsh plugin --profile web add github:XiaoWind/dsh-vault
 
 每个保险库的 `workspace.json` 还带有 `kind: "dsh-vault"` 标记，因此插件按内容
 识别保险库，而不只依赖目录名。
+
+## 兼容性
+
+- 需要 DSH `>=0.4.0-rc.2 <0.5.0`（`engines.dsh`）；装到更早的 0.3.x 运行时上会
+  被插件管理器以不兼容拒绝。
+- 0.4 起工作区不再自带目录：工作区记录只有 `title`、`defaultEnvironmentId` 和
+  `sessionIds`，目录放在存储域的 `environments` 表里。插件因此改为通过
+  `workspaceRegistry.environments.mainDirectory(defaultEnvironmentId)` 读取主目录；
+  该 id 缺失（例如读取过程中工作区被删除）时只跳过这一个工作区并记警告，不会中断
+  整轮恢复/导出。
+- 同一个目录现在可以对应多个工作区（`defaultEnvironmentId` 不同）。保险库以目录为
+  单位，所以恢复和导出时同一目录只处理一次。
+- `attachSession` 不再比对会话的 `cwd`：任何已存在的会话都可以挂到工作区，只有已被
+  另一个工作区记账的会话会以 `WorkspaceSessionOwnedError` 被拒绝。
 
 ## 开发
 
