@@ -290,6 +290,89 @@ test("a check that could not reach the plugin manager retries in minutes, not a 
   for (const dispose of effects.reverse()) dispose?.();
 });
 
+test("the install runs outside an inherited HMR reload transaction", async () => {
+  const stateRoot = mkdtempSync(join(tmpdir(), "dsh-vault-hmr-update-"));
+  const { fetchImpl } = updateFetch();
+  // Models HMR's AsyncLocalStorage: a hot-reloaded plugin's timers inherit the
+  // store, so the manager's own runExclusive would refuse to start.
+  let storeDepth = 1;
+  let depthAtInstall;
+  let exits = 0;
+  const executing = {
+    getStore() { return storeDepth > 0 ? true : undefined; },
+    exit(operation) {
+      exits += 1;
+      const previous = storeDepth;
+      storeDepth = 0;
+      try { return operation(); } finally { storeDepth = previous; }
+    },
+  };
+  const manager = {
+    async listBundles() {
+      return [{ name: "dsh-vault", version: "0.1.0", installed: true, update: "git" }];
+    },
+    async updateBundle(name, version) {
+      depthAtInstall = storeDepth;
+      if (storeDepth > 0) throw new Error("HMR transactions cannot be nested");
+      return { result: { changed: true, application: "applied", stage: "install", target: name, version } };
+    },
+  };
+  const ctx = {
+    get(service) {
+      if (service === "pluginManager") return manager;
+      if (service === "hmr") return { executing };
+      return undefined;
+    },
+    effect(fn) { return fn(); },
+    on() { return () => {}; },
+  };
+  const handle = installUpdateCheck(ctx, {
+    plugin: "vault-hmr-test",
+    packageName: "dsh-vault",
+    repo: "XiaoWind/dsh-vault",
+    currentVersion: "0.1.0",
+    stateRoot,
+    notice: (text) => ({ text }),
+    runtimeVersion: "0.4.0-rc.2",
+    fetchImpl,
+  });
+  const result = await handle.checkNow({ manual: true });
+  assert.equal(result.status, "updated");
+  assert.equal(exits, 1, "HMR's own escape hatch is used exactly once");
+  assert.equal(depthAtInstall, 0, "the manager sees a plain context, so runExclusive can start");
+  handle.dispose();
+});
+
+test("a host without the HMR escape asks for one restart instead of looping", async () => {
+  const stateRoot = mkdtempSync(join(tmpdir(), "dsh-vault-nested-update-"));
+  const { fetchImpl } = updateFetch();
+  const manager = {
+    async listBundles() {
+      return [{ name: "dsh-vault", version: "0.1.0", installed: true, update: "git" }];
+    },
+    async updateBundle() {
+      throw new Error("HMR transactions cannot be nested");
+    },
+  };
+  const handle = installUpdateCheck({}, {
+    plugin: "vault-nested-test",
+    packageName: "dsh-vault",
+    repo: "XiaoWind/dsh-vault",
+    currentVersion: "0.1.0",
+    stateRoot,
+    notice: (text) => ({ text }),
+    runtimeVersion: "0.4.0-rc.2",
+    fetchImpl,
+    manager,
+  });
+  const result = await handle.checkNow({ manual: true });
+  assert.equal(result.status, "error");
+  const current = readUpdateState(stateRoot, "vault-nested-test");
+  assert.match(current.notice.text, /Restart DSH once/);
+  assert.match(current.lastError.message, /cannot be nested/);
+  handle.dispose();
+});
+
 test("failed DSH installations remain retryable on the next check", async () => {
   const stateRoot = mkdtempSync(join(tmpdir(), "dsh-vault-failed-update-"));
   const { fetchImpl } = updateFetch();

@@ -129,6 +129,12 @@ commit on GitHub for `XiaoWind/dsh-vault`:
 4. a failed installation or a failed GitHub lookup both leave a session notice
    and is retried after 15 minutes.
 
+When this plugin instance was itself replaced by HMR, it leaves HMR's reload
+transaction before asking for an install; otherwise the plugin manager refuses
+with "HMR transactions cannot be nested" and a hot-reloaded instance could
+never install the next release. On a host that does not expose that escape the
+notice asks for one restart instead.
+
 **Why the plugin installs itself**: it is published on GitHub only and has no
 npm package. The Plugins page offers an update action only for bundles with an
 install target, which a Git-sourced bundle never has — clicking update there does

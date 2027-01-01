@@ -103,6 +103,10 @@ dsh plugin --profile web add "github:XiaoWind/dsh-vault#<40 位 commit sha>"
    管理器负责，装好后需要重启才生效时会明确提示重启；
 4. 安装失败、或 GitHub 查询失败，都会在会话里留一条通知，并在 15 分钟后重试。
 
+插件自己是被热更（HMR）换掉的实例时，发起安装会先退出 HMR 的事务上下文——
+否则插件管理器会以 “HMR transactions cannot be nested” 拒绝，热更后的实例就再也
+装不了下一个版本。宿主不提供该逃逸口时，通知会直接让你重启一次应用。
+
 **为什么必须由插件自己装**：本插件只发布在 GitHub，没有 npm 包。DSH 插件页的
 「更新」动作只对带安装目标的 bundle 出现，Git 来源的 bundle 永远没有——在设置里
 手动点是点不出更新的。而 Git 安装固定到完整 commit 后，插件管理器可以用新的固定
