@@ -45,22 +45,39 @@ package name:
 github:XiaoWind/dsh-vault
 ```
 
-That installs the latest commit on the default branch. **No 40-character commit
-sha is needed**, and you do not have to assemble a hash by hand.
-
-To reproduce an exact revision, append that commit's full 40-character sha after
-`#`:
+**The full 40-character commit sha after `#` is required**:
 
 ```
-github:XiaoWind/dsh-vault#ed9763958b42b257a061cc862beda643c9f133a1
+github:XiaoWind/dsh-vault#0456dc6574bd6bfb302b4118c4bfa72ea5878fb0
 ```
 
-The hash is a real value (the 0.3.0 release commit of this repository), not a
-placeholder, and you do not invent it: open the commit on the repository's
-Commits page and copy the full sha, or run `git rev-parse HEAD` in a local clone.
-Pinning only decides which revision is installed — it does **not** affect the
-update notice: both forms still check for newer versions (see "Update notice"
-below), and you always perform the update yourself.
+That hash is a real value (the tip of `main` when this text was written, version
+0.4.0), not a placeholder.
+
+**Why it is required: automatic updates need it.** DSH's plugin manager can only
+replace a Git install that is pinned to a full commit. Leaving the sha off —
+plain `github:XiaoWind/dsh-vault` — installs whatever the branch tip is at that
+moment, which gives the manager no fixed source to replace, so upgrading means
+removing and reinstalling. A 7-character short sha is not enough either; it has
+to be all 40.
+
+Never invent the hash; take it from the repository (all three forms yield the
+same 40 hexadecimal characters):
+
+```sh
+# 1) ask the remote for the tip of main (no clone needed; Linux / macOS / Git Bash)
+git ls-remote https://github.com/XiaoWind/dsh-vault.git refs/heads/main
+
+# 2) Windows PowerShell
+(Invoke-RestMethod https://api.github.com/repos/XiaoWind/dsh-vault/commits/main).sha
+
+# 3) a local clone
+git rev-parse HEAD
+```
+
+You can also open the repository's **Commits page**, open one commit and copy its
+full sha (the copy button next to the commit title). To reproduce an older
+revision, copy that commit's full sha into the `#` part instead.
 
 The desktop app runs `pnpm add` in its profile directory, checks this package's
 `engines.dsh` (`>=0.4.0-rc.2 <0.5.0`) against the running DSH version, and adds
@@ -75,12 +92,13 @@ back. **Restart the desktop app when prompted** for the plugin to take effect.
 ### CLI / Web
 
 ```sh
-# install the latest commit on the default branch (no commit sha needed)
-dsh plugin --profile web add github:XiaoWind/dsh-vault
-
-# for a reproducible install, pin the full 40-character commit
-dsh plugin --profile web add "github:XiaoWind/dsh-vault#ed9763958b42b257a061cc862beda643c9f133a1"
+# get the full 40-character sha of main first (see above), then install
+dsh plugin --profile web add "github:XiaoWind/dsh-vault#<40-character commit sha>"
 ```
+
+The full sha is **required here too**: without it you get the branch tip as it
+was at install time and lose automatic updates (see "Update notice" and
+"Update the plugin" below).
 
 `dsh plugin` forwards to `pnpm` inside the `web` profile directory, then
 reconciles the profile's `dsh.profile.bundles` layer list. Because this package
@@ -108,6 +126,11 @@ commit on GitHub for `XiaoWind/dsh-vault`:
 plugin release may need a newer DSH runtime, and installing it on a client that
 was not upgraded would break the plugin outright.
 
+The notice hands you an update command pinned to the commit it found
+(`github:XiaoWind/dsh-vault#<sha>`). If the install is pinned to a full commit as
+well, the plugin manager can swap in that spec directly; a floating install has
+no fixed source to replace and must be removed and reinstalled.
+
 The reminder only inspects plugin code — it **never touches vault files**;
 records under `dsh-session-vault/` stay exactly as they are.
 
@@ -131,15 +154,19 @@ check manually with `/vault update` (it only reports; it never installs).
 
 ## Update the plugin (manual)
 
-**Desktop**: remove the plugin in the plugin manager and add it again — a plain
-`github:XiaoWind/dsh-vault` spec, or a pinned commit; restart the app afterwards.
+**Desktop**: remove the plugin in the plugin manager and add it again following
+the Install section, with the **new full 40-character sha** —
+`github:XiaoWind/dsh-vault#<new sha>`; restart the app afterwards.
 
 **CLI / Web**:
 
 ```sh
-dsh plugin --profile web update dsh-vault
-# or add the latest version again (append #<sha> to pin a commit)
-dsh plugin --profile web add github:XiaoWind/dsh-vault
+# pinned install: adding the new full 40-character sha is the upgrade
+dsh plugin --profile web add "github:XiaoWind/dsh-vault#<new 40-character sha>"
+
+# floating install (no #<sha> at install time) has no fixed source to replace:
+# remove it, then reinstall as described in the Install section
+dsh plugin --profile web remove dsh-vault
 ```
 
 Restart the app after updating — the bundle layer is composed at boot, so a

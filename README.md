@@ -34,24 +34,35 @@ my-project/
 
 ### DeepSeek Harness 桌面版
 
-在桌面版的**插件管理**里添加插件时，填 GitHub 规格（注意不是包名）：
+在桌面版的**插件管理**里添加插件时，填 GitHub 规格（注意不是包名），并且**必须
+在 `#` 后带上完整的 40 位 commit sha**：
 
 ```
-github:XiaoWind/dsh-vault
+github:XiaoWind/dsh-vault#0456dc6574bd6bfb302b4118c4bfa72ea5878fb0
 ```
 
-这样会装默认分支上的最新提交，**不需要填 40 位 commit sha**，也不用自己拼哈希。
+这个哈希是真实值（写本说明时 `main` 的最新提交，版本 0.4.0），不是占位符。
 
-需要复现某个确定版本时，再在 `#` 后追加该提交的完整 40 位 sha：
+**为什么要填：自动更新依赖它。** DSH 的插件管理器只能自动替换“固定在完整 commit
+上”的 Git 安装；省掉 `#<sha>` 的 `github:XiaoWind/dsh-vault` 装的是浮动的最新
+提交，没有可供替换的固定来源，升级时只能先移除再重装。7 位短 sha 同样不够，必须
+是完整 40 位。
 
+sha 不要自己编，用下面任一种方式取（三种都得到同一形状的 40 位十六进制）：
+
+```sh
+# 1) 直接问远端 main 的最新提交（不需要克隆；Linux / macOS / Git Bash）
+git ls-remote https://github.com/XiaoWind/dsh-vault.git refs/heads/main
+
+# 2) Windows PowerShell
+(Invoke-RestMethod https://api.github.com/repos/XiaoWind/dsh-vault/commits/main).sha
+
+# 3) 本地已克隆的仓库
+git rev-parse HEAD
 ```
-github:XiaoWind/dsh-vault#ed9763958b42b257a061cc862beda643c9f133a1
-```
 
-这个哈希是真实值（本仓库 0.3.0 发布提交），不是占位符，也不用自己编：在 GitHub
-仓库的 Commits 页面点开某次提交、复制完整 40 位 sha，或在本地克隆里执行
-`git rev-parse HEAD`。固定 commit 只决定“装到哪个版本”，**不影响更新提醒**——
-两种装法都会检查新版本（见下文「更新提醒」），更新始终由你执行。
+也可以打开 GitHub 仓库的 **Commits 页面**，点开某次提交后复制它的完整 sha（提交
+标题右侧的复制按钮）。想复现某个旧版本时，同样取那次提交的完整 sha 填在 `#` 后。
 
 桌面版会在 profile 目录里执行 `pnpm add`，并用本包 `engines.dsh`
 （`>=0.4.0-rc.2 <0.5.0`）校验当前 DSH 版本；不兼容时拒绝安装并回滚
@@ -64,12 +75,12 @@ github:XiaoWind/dsh-vault#ed9763958b42b257a061cc862beda643c9f133a1
 ### CLI / Web 版
 
 ```sh
-# 安装默认分支上的最新提交（不需要 commit sha）
-dsh plugin --profile web add github:XiaoWind/dsh-vault
-
-# 需要可复现安装时，再钉到完整 40 位 commit
-dsh plugin --profile web add "github:XiaoWind/dsh-vault#ed9763958b42b257a061cc862beda643c9f133a1"
+# 先按上一节任一种方法取得当前 main 的完整 40 位 sha，再安装
+dsh plugin --profile web add "github:XiaoWind/dsh-vault#<40 位 commit sha>"
 ```
+
+这里同样**必须带完整 40 位 sha**：不带 sha 只会装到当时的最新提交，之后无法被
+自动更新（见下文「更新提醒」与「更新插件」）。
 
 `dsh plugin` 会把参数转发给 `web` profile 目录内的 `pnpm`，随后自动把该包加入
 `dsh.profile.bundles` 层级列表（因为本包声明了 `dsh.bundle.patch`）。安装后请
@@ -90,6 +101,10 @@ dsh plugin --profile web add "github:XiaoWind/dsh-vault#ed9763958b42b257a061cc86
 
 **它不会自动安装任何东西。** 更新始终由你决定——插件更新可能要求更新的 DSH
 运行时，自动装到未升级的客户端上会直接让插件失效。
+
+提醒里给出的更新命令固定到被发现的那次提交（`github:XiaoWind/dsh-vault#<sha>`）。
+安装时也固定到完整 commit 的，插件管理器可以直接用该规格替换现有依赖；浮动安装
+没有可替换的固定来源，只能移除后重装。
 
 更新提醒只检查插件代码，**不会改动任何保险库文件**；检查前后 `dsh-session-vault/`
 里的记录保持原样。
@@ -113,15 +128,17 @@ dsh plugin --profile web add "github:XiaoWind/dsh-vault#ed9763958b42b257a061cc86
 
 ## 更新插件（手动）
 
-**桌面版**：在插件管理里移除本插件，再重新添加 `github:XiaoWind/dsh-vault`（或某个
-固定 commit 的规格）；更新后重启桌面应用。
+**桌面版**：在插件管理里移除本插件，再按「安装」一节用**新的完整 40 位 sha** 重新
+添加 `github:XiaoWind/dsh-vault#<新 sha>`；更新后重启桌面应用。
 
 **CLI / Web 版**：
 
 ```sh
-dsh plugin --profile web update dsh-vault
-# 或重新添加最新版本（可加 #<sha> 钉到某个提交）
-dsh plugin --profile web add github:XiaoWind/dsh-vault
+# 已固定 sha 的安装：重新 add 新的完整 40 位 sha 即完成升级
+dsh plugin --profile web add "github:XiaoWind/dsh-vault#<新的 40 位 sha>"
+
+# 浮动安装（当初没带 #<sha>）没有可替换的固定来源：先移除，再按「安装」一节重装
+dsh plugin --profile web remove dsh-vault
 ```
 
 更新后请重启应用——bundle 层在启动时组合，运行中的进程不会热更已安装的插件。
