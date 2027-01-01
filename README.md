@@ -38,10 +38,10 @@ my-project/
 在 `#` 后带上完整的 40 位 commit sha**：
 
 ```
-github:XiaoWind/dsh-vault#0456dc6574bd6bfb302b4118c4bfa72ea5878fb0
+github:XiaoWind/dsh-vault#8e5ff2b91dd56a2e09c8e899fead5382e4ae7dd7
 ```
 
-这个哈希是真实值（写本说明时 `main` 的最新提交，版本 0.4.0），不是占位符。
+这个哈希是真实值（写本说明时 `main` 的最新提交，版本 0.4.1），不是占位符。
 
 **为什么要填：自动更新依赖它。** DSH 的插件管理器只能自动替换“固定在完整 commit
 上”的 Git 安装；省掉 `#<sha>` 的 `github:XiaoWind/dsh-vault` 装的是浮动的最新

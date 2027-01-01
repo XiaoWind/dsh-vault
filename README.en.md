@@ -48,11 +48,11 @@ github:XiaoWind/dsh-vault
 **The full 40-character commit sha after `#` is required**:
 
 ```
-github:XiaoWind/dsh-vault#0456dc6574bd6bfb302b4118c4bfa72ea5878fb0
+github:XiaoWind/dsh-vault#8e5ff2b91dd56a2e09c8e899fead5382e4ae7dd7
 ```
 
 That hash is a real value (the tip of `main` when this text was written, version
-0.4.0), not a placeholder.
+0.4.1), not a placeholder.
 
 **Why it is required: automatic updates need it.** DSH's plugin manager can only
 replace a Git install that is pinned to a full commit. Leaving the sha off —

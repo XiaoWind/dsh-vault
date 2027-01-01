@@ -237,6 +237,59 @@ test("link and file development installs are never overwritten", async () => {
   handle.dispose();
 });
 
+test("a check that could not reach the plugin manager retries in minutes, not a whole interval", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const stateRoot = mkdtempSync(join(tmpdir(), "dsh-vault-unavailable-update-"));
+  const { fetchImpl } = updateFetch();
+  const updates = [];
+  const effects = [];
+  let managerReady = false;
+  const manager = {
+    async listBundles() {
+      return [{ name: "dsh-vault", version: "0.1.0", installed: true, update: "git" }];
+    },
+    async updateBundle(name, version, options) {
+      updates.push({ name, version, options });
+      return {
+        result: { changed: true, application: "restart-required", stage: "install", target: name, version },
+      };
+    },
+  };
+  const ctx = {
+    // The startup check can fire before the plugin manager is composed.
+    get(service) { return service === "pluginManager" && managerReady ? manager : undefined; },
+    effect(fn) {
+      const dispose = fn();
+      effects.push(dispose);
+      return dispose;
+    },
+    on() { return () => {}; },
+  };
+  const handle = installUpdateCheck(ctx, {
+    plugin: "vault-unavailable-test",
+    packageName: "dsh-vault",
+    repo: "XiaoWind/dsh-vault",
+    currentVersion: "0.1.0",
+    stateRoot,
+    notice: (text) => ({ text }),
+    runtimeVersion: "0.4.0-rc.2",
+    fetchImpl,
+    config: { updateInitialDelayMs: 90_000, updateCheckIntervalMs: 21_600_000 },
+  });
+
+  await t.mock.timers.tick(90_000);
+  await flushAsyncWork();
+  assert.equal(updates.length, 0, "no manager, no install");
+
+  managerReady = true;
+  await t.mock.timers.tick(15 * 60_000);
+  await flushAsyncWork();
+  assert.equal(updates.length, 1, "the retry happens 15 minutes later, not after the six-hour interval");
+  assert.equal(updates[0].version, "0.2.0");
+  handle.dispose();
+  for (const dispose of effects.reverse()) dispose?.();
+});
+
 test("failed DSH installations remain retryable on the next check", async () => {
   const stateRoot = mkdtempSync(join(tmpdir(), "dsh-vault-failed-update-"));
   const { fetchImpl } = updateFetch();
