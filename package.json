@@ -1,13 +1,18 @@
 {
   "name": "dsh-vault",
   "description": "DeepSeek Harness plugin: persist every conversation and log inside the workspace folder so copying that folder to a new machine restores all sessions (including the workspace name)",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "license": "MIT",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
     "./package.json": "./package.json"
+  },
+  "scripts": {
+    "check": "node --check lib/index.js && node --check lib/vault.js && node --check lib/update-check.js",
+    "test": "node --test --test-isolation=none test/*.test.js",
+    "verify": "npm run check && npm test"
   },
   "files": [
     "lib",

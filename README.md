@@ -79,8 +79,8 @@ git rev-parse HEAD
 dsh plugin --profile web add "github:XiaoWind/dsh-vault#<40 位 commit sha>"
 ```
 
-这里同样**必须带完整 40 位 sha**：不带 sha 只会装到当时的最新提交，之后无法被
-自动更新（见下文「更新提醒」与「更新插件」）。
+ 这里同样**必须带完整 40 位 sha**：不带 sha 只会装到当时的最新提交，之后无法被
+ 自动更新（见下文「自动更新」与「更新插件」）。
 
 `dsh plugin` 会把参数转发给 `web` profile 目录内的 `pnpm`，随后自动把该包加入
 `dsh.profile.bundles` 层级列表（因为本包声明了 `dsh.bundle.patch`）。安装后请
@@ -89,27 +89,29 @@ dsh plugin --profile web add "github:XiaoWind/dsh-vault#<40 位 commit sha>"
 > 本插件注入 `sessionPersistence`、`workspaceRegistry` 和 `commands` 服务，因此
 > 只在包含这些 host 服务的 profile 中生效——官方自带的 `web` profile 就包含它们。
 
-## 更新提醒
+## 自动更新
 
-插件启动约 90 秒后，以及之后每 6 小时，会查询 GitHub 上 `XiaoWind/dsh-vault`
-的最新 commit：
+插件启动约 90 秒后、以及之后每 6 小时，会查询 GitHub 上 `XiaoWind/dsh-vault` 的
+最新 commit：
 
-1. 读取该 commit 的 `package.json`，仅当 `version` 比当前运行版本新时才提醒；
-2. 在会话里发一条通知：新版本号、当前版本、以及如何更新；同一版本只提醒一次；
-3. 若新版本声明的 `engines.dsh` 与当前 DSH 运行时不同（例如新版本要求更高的
-   DSH），通知会明确写出“请先升级 DeepSeek Harness，再升级插件”。
+1. 读取该 commit 的 `package.json`，仅当 `version` 比**已安装**的版本新时才动作；
+   比较用的是插件管理器报告的磁盘版本，因此新版本装上但尚未生效时不会重复安装；
+2. 若新版本声明的 `engines.dsh` 不接受当前运行时，只在会话里发一条通知，写明
+   “先升级 DeepSeek Harness”——**绝不安装一个当前运行时加载不了的版本**；
+3. 若兼容，则调用 DSH 插件管理器的 `updateBundle`，用
+   `github:XiaoWind/dsh-vault#<新 sha>` 替换现有依赖；兼容校验与失败回滚都由插件
+   管理器负责，装好后需要重启才生效时会明确提示重启；
+4. 安装失败、或 GitHub 查询失败，都会在会话里留一条通知，并在 15 分钟后重试。
 
-**它不会自动安装任何东西。** 更新始终由你决定——插件更新可能要求更新的 DSH
-运行时，自动装到未升级的客户端上会直接让插件失效。
+**为什么必须由插件自己装**：本插件只发布在 GitHub，没有 npm 包。DSH 插件页的
+「更新」动作只对带安装目标的 bundle 出现，Git 来源的 bundle 永远没有——在设置里
+手动点是点不出更新的。而 Git 安装固定到完整 commit 后，插件管理器可以用新的固定
+规格替换它；浮动安装（当初没带 `#<sha>`）没有可替换的固定来源，会先提示一次性重装。
 
-提醒里给出的更新命令固定到被发现的那次提交（`github:XiaoWind/dsh-vault#<sha>`）。
-安装时也固定到完整 commit 的，插件管理器可以直接用该规格替换现有依赖；浮动安装
-没有可替换的固定来源，只能移除后重装。
-
-更新提醒只检查插件代码，**不会改动任何保险库文件**；检查前后 `dsh-session-vault/`
+更新只替换插件代码，**不会改动任何保险库文件**；检查前后 `dsh-session-vault/`
 里的记录保持原样。
 
-检查本身失败（网络、HTTP、或读不到 `package.json`）时，15 分钟后重试。查询走
+检查失败（网络、HTTP、或读不到 `package.json`）时 15 分钟后重试。查询走
 `api.github.com`（contents API），失败时回退 `raw.githubusercontent.com` 与
 `cdn.jsdelivr.net`；未认证请求被限流时可设置 `GITHUB_TOKEN`。
 
@@ -118,15 +120,17 @@ dsh plugin --profile web add "github:XiaoWind/dsh-vault#<40 位 commit sha>"
 ```yaml
 - id: vault
   config:
-    updateCheck: true                # false 关闭提醒
+    updateCheck: false               # false 关闭检查与自动更新
     updateCheckIntervalMs: 21600000  # 两次检查间隔（默认 6 小时）
     updateInitialDelayMs: 90000      # 启动后首次检查延迟（默认 90 秒）
 ```
 
-设置环境变量 `DSH_PLUGIN_AUTO_UPDATE=0` 可全局关闭检查。手动检查一次：
-`/vault update`（只报告，不安装）。
+设置环境变量 `DSH_PLUGIN_AUTO_UPDATE=0` 可全局关闭。立即检查并按同样的规则更新：
+`/vault update`。
 
 ## 更新插件（手动）
+
+自动更新被关闭或失败时才需要手动升级。
 
 **桌面版**：在插件管理里移除本插件，再按「安装」一节用**新的完整 40 位 sha** 重新
 添加 `github:XiaoWind/dsh-vault#<新 sha>`；更新后重启桌面应用。
@@ -152,7 +156,7 @@ dsh plugin --profile web remove dsh-vault
 | `/vault status` | 查看已保险的工作区及每个工作区的会话数量。 |
 | `/vault restore` | 立即为已知工作区导入保险库中的会话/标题。 |
 | `/vault export` | 立即把当前持久化数据（重新）写入保险库文件。 |
-| `/vault update` | 立即检查一次新版本（只报告，不安装）。 |
+| `/vault update` | 立即检查并在兼容时安装新版本（与自动更新同一套规则）。 |
 | `/vault help` | 查看帮助。 |
 
 ### 行为说明
@@ -233,8 +237,8 @@ dsh plugin --profile web remove dsh-vault
 ## 配置
 
 保险库本身无需配置：插件以空 `config` 插入；保险库目录名（`dsh-session-vault`）
-和 JSONL 格式是固定的，以保证不同机器之间的保险库可以互换。仅更新提醒有三个可选
-配置项（见「更新提醒」）：`updateCheck`、`updateCheckIntervalMs`、
+和 JSONL 格式是固定的，以保证不同机器之间的保险库可以互换。仅自动更新有三个可选
+配置项（见「自动更新」）：`updateCheck`、`updateCheckIntervalMs`、
 `updateInitialDelayMs`。
 
 每个保险库的 `workspace.json` 还带有 `kind: "dsh-vault"` 标记，因此插件按内容
@@ -257,10 +261,9 @@ dsh plugin --profile web remove dsh-vault
 ## 开发
 
 ```sh
-# 语法检查
-node --check lib/index.js
-node --check lib/vault.js
-node --check lib/update-check.js
+# 语法检查，然后跑自动更新的测试
+npm run check
+npm test
 ```
 
 插件是无第三方依赖的 ESM（`lib/index.js` + `lib/vault.js` + `lib/update-check.js`），

@@ -97,7 +97,7 @@ dsh plugin --profile web add "github:XiaoWind/dsh-vault#<40-character commit sha
 ```
 
 The full sha is **required here too**: without it you get the branch tip as it
-was at install time and lose automatic updates (see "Update notice" and
+was at install time and lose automatic updates (see "Automatic updates" and
 "Update the plugin" below).
 
 `dsh plugin` forwards to `pnpm` inside the `web` profile directory, then
@@ -109,30 +109,35 @@ Web app after installing.
 > so it activates only in profiles that compose those host services — the
 > shipped `web` profile does.
 
-## Update notice
+## Automatic updates
 
 About 90 seconds after start — then every 6 hours — the plugin checks the latest
 commit on GitHub for `XiaoWind/dsh-vault`:
 
-1. it reads that commit's `package.json` and reports only when `version` is
-   newer than the running one;
-2. it posts a session notice with the new version, the installed version, and
-   how to update; each version is announced once;
-3. if the new manifest declares an `engines.dsh` range that this DSH runtime does
-   not satisfy, the notice says so explicitly ("update DeepSeek Harness before
-   upgrading the plugin").
+1. it reads that commit's `package.json` and acts only when `version` is newer
+   than the **installed** one; the comparison uses the version the plugin manager
+   reports on disk, so a release installed but not yet active is not installed
+   again;
+2. if the new manifest declares an `engines.dsh` range that this DSH runtime does
+   not satisfy, it only posts a session notice ("update DeepSeek Harness before
+   upgrading the plugin") — it **never installs a release this runtime cannot
+   load**;
+3. when compatible, it calls the DSH plugin manager's `updateBundle` with
+   `github:XiaoWind/dsh-vault#<new sha>` to replace the dependency; DSH performs
+   the compatibility check and the rollback, and the notice asks for a restart
+   when one is needed;
+4. a failed installation or a failed GitHub lookup both leave a session notice
+   and is retried after 15 minutes.
 
-**Nothing is installed automatically.** Updating stays your decision — a new
-plugin release may need a newer DSH runtime, and installing it on a client that
-was not upgraded would break the plugin outright.
+**Why the plugin installs itself**: it is published on GitHub only and has no
+npm package. The Plugins page offers an update action only for bundles with an
+install target, which a Git-sourced bundle never has — clicking update there does
+nothing. Once the Git install is pinned to a full commit, the plugin manager can
+replace it with a new pinned spec; a floating install (no `#<sha>` at install
+time) has no fixed source to replace and is told to reinstall once.
 
-The notice hands you an update command pinned to the commit it found
-(`github:XiaoWind/dsh-vault#<sha>`). If the install is pinned to a full commit as
-well, the plugin manager can swap in that spec directly; a floating install has
-no fixed source to replace and must be removed and reinstalled.
-
-The reminder only inspects plugin code — it **never touches vault files**;
-records under `dsh-session-vault/` stay exactly as they are.
+An update replaces plugin code only — it **never touches vault files**; records
+under `dsh-session-vault/` stay exactly as they are.
 
 A failed lookup (network error, HTTP error, or an unreadable `package.json`) is
 retried after 15 minutes. Checks try `api.github.com` (contents API) first, then
@@ -144,15 +149,17 @@ Tune it in the profile's `cordis.patch.yml`:
 ```yaml
 - id: vault
   config:
-    updateCheck: true                # false disables the checks
+    updateCheck: false               # false disables checks and updates
     updateCheckIntervalMs: 21600000  # between checks (default 6 hours)
     updateInitialDelayMs: 90000      # first check (default 90 seconds)
 ```
 
-Set `DSH_PLUGIN_AUTO_UPDATE=0` to disable the checks for all plugins. Trigger a
-check manually with `/vault update` (it only reports; it never installs).
+Set `DSH_PLUGIN_AUTO_UPDATE=0` to disable this for all plugins. Check and, when
+compatible, update now with `/vault update`.
 
 ## Update the plugin (manual)
+
+Needed only when automatic updates are disabled or have failed.
 
 **Desktop**: remove the plugin in the plugin manager and add it again following
 the Install section, with the **new full 40-character sha** —
@@ -182,7 +189,7 @@ provides visibility and manual control:
 | `/vault status` | Show vaulted workspaces and per-workspace session counts. |
 | `/vault restore` | Import vaulted sessions/titles for known workspaces now. |
 | `/vault export` | (Re)write vault files from current persistence now. |
-| `/vault update` | Check for a new version now (reports only, never installs). |
+| `/vault update` | Check for a new version now and install it when compatible. |
 | `/vault help` | Show help. |
 
 ### How it behaves
@@ -297,8 +304,8 @@ provides visibility and manual control:
 
 The vault itself needs no configuration: the plugin inserts with an empty
 `config`, and the vault directory name (`dsh-session-vault`) and the JSONL
-format are fixed so vaults stay interchangeable across machines. Only the update
-reminder has three optional keys (see Update notice): `updateCheck`,
+format are fixed so vaults stay interchangeable across machines. Only automatic
+updates have three optional keys (see Automatic updates): `updateCheck`,
 `updateCheckIntervalMs`, `updateInitialDelayMs`.
 
 Each vault's `workspace.json` also carries a `kind: "dsh-vault"` marker, so the
@@ -325,10 +332,9 @@ name alone.
 ## Development
 
 ```sh
-# syntax check
-node --check lib/index.js
-node --check lib/vault.js
-node --check lib/update-check.js
+# syntax check, then the update-check suite
+npm run check
+npm test
 ```
 
 The plugin is ESM with no third-party dependencies (`lib/index.js` +
